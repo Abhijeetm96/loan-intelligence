@@ -148,8 +148,36 @@ export function PrepaymentModule() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <Card className="lg:col-span-5">
-          <CardHeader title="Prepayment Strategy Inputs" />
+          <CardHeader
+            title="How much extra can you afford to pay?"
+            subtitle="Tap a quick option or enter your own amount"
+          />
           <CardBody className="space-y-3.5">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { label: '+₹1,000/mo', monthly: 1000, annual: 0 },
+                { label: '+₹5,000/mo', monthly: 5000, annual: 0 },
+                { label: '+₹10,000/mo', monthly: 10000, annual: 0 },
+                {
+                  label: '1 Extra EMI / yr',
+                  monthly: 0,
+                  annual: Math.round(targetLoan.currentEmi),
+                },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setMonthlyExtra(preset.monthly);
+                    setAnnualExtra(preset.annual);
+                    setLumpSumAmount(0);
+                  }}
+                  className="px-3 py-2 rounded-xl border border-[var(--border-color)] text-xs font-medium hover:border-[#14532D] hover:bg-[#14532D]/5 cursor-pointer min-h-10"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
             <SelectField
               label="Target Loan"
               value={targetLoan.id}

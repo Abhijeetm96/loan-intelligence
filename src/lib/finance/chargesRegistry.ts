@@ -3,6 +3,7 @@ import type {
   CostScenarioMode,
   LoanCharge,
   LoanProfile,
+  ProposedLoanOffer,
 } from './types';
 
 export const REGISTRY_VERSION = '2026.12.1';
@@ -582,7 +583,17 @@ export interface ResolveChargesParams {
   propertyState: string;
   costScenario: CostScenarioMode;
   separateMortgageInstruments: boolean;
+  offers?: Record<string, ProposedLoanOffer>;
   registry?: ChargeRegistryRecord[];
+}
+
+export function inferLenderId(lenderName: string, fallbackId: string): string {
+  const s = (lenderName || '').toLowerCase();
+  if (s.includes('lic') || s.includes('lichfl')) return 'lichfl';
+  if (s.includes('bajaj housing') || s.includes('bhfl')) return 'bhfl';
+  if (s.includes('bank')) return 'other_bank';
+  if (s.includes('nbfc') || s.includes('finance')) return 'other_nbfc';
+  return fallbackId;
 }
 
 /**
@@ -600,6 +611,7 @@ export function resolveChargesFromRegistry(
     propertyState,
     costScenario,
     separateMortgageInstruments,
+    offers = {},
     registry = DEFAULT_CHARGES_REGISTRY,
   } = params;
 
@@ -608,16 +620,34 @@ export function resolveChargesFromRegistry(
   );
   if (targetLoans.length === 0) return [];
 
-  const hasSecuredLoan = targetLoans.some((l) => l.isSecured);
-  const hasPersonalLoan = targetLoans.some((l) => l.category === 'personal');
   const homeLoans = targetLoans.filter((l) => l.category === 'home');
   const personalLoans = targetLoans.filter((l) => l.category === 'personal');
+  const homeOutstandingTotal = homeLoans.reduce(
+    (s, l) => s + l.outstandingPrincipal,
+    0
+  );
+  const homeSanctionedTotal = homeLoans.reduce(
+    (s, l) => s + l.originalAmount,
+    0
+  );
+
+  // Determine whether the proposed facility involves a mortgage/property security
+  const hasProposedSecuredLoan = targetLoans.some((l) => {
+    const offer = offers[l.id];
+    if (offer?.isSecured !== undefined) return offer.isSecured;
+    if (l.isSecured) return true;
+    // Personal loan refinanced into a HFC top-up (e.g. BHFL) is secured; otherwise unsecured
+    return l.category === 'personal' && proposedLenderId === 'bhfl';
+  });
+  const hasPersonalLoan = personalLoans.length > 0;
 
   const resolved: LoanCharge[] = [];
+  const addedKeys = new Set<string>();
 
   const toLoanCharge = (
     rec: ChargeRegistryRecord,
-    applicableLoanId: string
+    applicableLoanId: string,
+    customBase?: number
   ): LoanCharge => {
     let val =
       rec.calculationMethod === 'fixed' ? rec.fixedAmount : rec.percentageRate;
@@ -640,7 +670,6 @@ export function resolveChargesFromRegistry(
         val = rec.illustrativeRate;
       }
     } else {
-      // published_ceiling: keep published max fixedAmount / percentageRate
       val =
         rec.calculationMethod === 'fixed' ? rec.fixedAmount : rec.percentageRate;
     }
@@ -664,6 +693,7 @@ export function resolveChargesFromRegistry(
       enabled: val > 0 || rec.verificationStatus === 'published_fixed',
       basis: rec.calculationMethod,
       value: val,
+      customBase,
       minCharge: rec.minimumAmount,
       maxCharge: rec.maximumAmount,
       gstRate: rec.gstApplicable ? rec.gstPercentage : 0,
@@ -684,23 +714,36 @@ export function resolveChargesFromRegistry(
   for (const rec of registry) {
     if (!rec.includeInBaseRefinance) continue;
 
-    // 1. Existing lender exit / document charges
-    if (
-      rec.payerGroup === 'existing_exit_fee' &&
-      rec.lenderId === existingLenderId
-    ) {
-      if (rec.loanCategory === 'home' && homeLoans.length === 0) continue;
+    // 1. Existing lender exit / document charges — resolved PER LOAN's actual lender
+    if (rec.payerGroup === 'existing_exit_fee' && rec.lenderId !== 'generic') {
+      const matchingLoans = targetLoans.filter((l) => {
+        const lid = inferLenderId(l.lender, existingLenderId);
+        if (lid !== rec.lenderId) return false;
+        if (rec.loanCategory !== 'all' && l.category !== rec.loanCategory) {
+          return false;
+        }
+        return true;
+      });
+      if (matchingLoans.length === 0) continue;
+
       if (rec.scope === 'per_property' || rec.scope === 'per_application') {
-        resolved.push(toLoanCharge(rec, 'all'));
+        if (!addedKeys.has(`${rec.id}-all`)) {
+          addedKeys.add(`${rec.id}-all`);
+          resolved.push(toLoanCharge(rec, 'all'));
+        }
       } else {
-        for (const l of homeLoans.length > 0 ? homeLoans : targetLoans) {
-          resolved.push(toLoanCharge(rec, l.id));
+        for (const l of matchingLoans) {
+          const key = `${rec.id}-${l.id}`;
+          if (!addedKeys.has(key)) {
+            addedKeys.add(key);
+            resolved.push(toLoanCharge(rec, l.id));
+          }
         }
       }
       continue;
     }
 
-    // 2. Personal loan foreclosure (generic or lender-specific)
+    // 2. Personal loan foreclosure (generic fallback for fixed/personal loans)
     if (rec.id === 'reg-gen-pl-foreclosure' && hasPersonalLoan) {
       for (const pl of personalLoans) {
         resolved.push(toLoanCharge(rec, pl.id));
@@ -708,16 +751,36 @@ export function resolveChargesFromRegistry(
       continue;
     }
 
-    // 3. Proposed lender onboarding fees
+    // 3. Proposed lender onboarding fees (no overlap between home loan and top-up processing)
     if (rec.lenderId === proposedLenderId && rec.payerGroup === 'lender_fee') {
-      if (rec.loanCategory === 'home' && homeLoans.length === 0) continue;
-      if (rec.loanCategory === 'topup' && !hasPersonalLoan) continue;
+      if (rec.loanCategory === 'home') {
+        if (homeLoans.length === 0) continue;
+        // Use strictly home loans' base so top-up / personal loans are NOT double-charged
+        const base =
+          rec.calculationBase === 'sanctioned'
+            ? homeSanctionedTotal
+            : homeOutstandingTotal;
+        resolved.push(toLoanCharge(rec, 'all', base));
+        continue;
+      }
 
       if (rec.loanCategory === 'topup') {
+        if (!hasPersonalLoan) continue;
         for (const pl of personalLoans) {
           resolved.push(toLoanCharge(rec, pl.id));
         }
-      } else if (
+        continue;
+      }
+
+      // Mortgage origination / legal & technical apply only when proposed facility is secured
+      if (
+        (rec.chargeCategory === 'origination' || rec.chargeCategory === 'legal_valuation') &&
+        !hasProposedSecuredLoan
+      ) {
+        continue;
+      }
+
+      if (
         rec.scope === 'per_mortgage_instrument' &&
         separateMortgageInstruments &&
         homeLoans.length > 1
@@ -731,11 +794,11 @@ export function resolveChargesFromRegistry(
       continue;
     }
 
-    // 4. State statutory charges (only when secured / property-backed)
+    // 4. State statutory charges — apply ONLY when proposed facility is secured by property
     if (
       rec.lenderId === 'state' &&
       rec.state === propertyState &&
-      (hasSecuredLoan || hasPersonalLoan)
+      hasProposedSecuredLoan
     ) {
       if (
         rec.scope === 'per_mortgage_instrument' &&
@@ -751,8 +814,8 @@ export function resolveChargesFromRegistry(
     }
   }
 
-  // Fallback for non-Karnataka states if user selects another state
-  if (propertyState !== 'karnataka' && (hasSecuredLoan || hasPersonalLoan)) {
+  // Fallback for non-Karnataka states if proposed facility is secured
+  if (propertyState !== 'karnataka' && hasProposedSecuredLoan) {
     resolved.push({
       id: `reg-${propertyState}-modt-est`,
       name: `${propertyState.toUpperCase()} MODT / Stamp Duty (Editable Estimate)`,

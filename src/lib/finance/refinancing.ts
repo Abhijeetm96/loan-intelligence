@@ -1,5 +1,4 @@
 import {
-  calculateEMI,
   calculateNPV,
   calculateRequiredTenure,
   generateAmortisationSchedule,
@@ -32,6 +31,7 @@ function combineSchedules(schedules: AmortisationRow[][]): AmortisationRow[] {
     let weightedRateNum = 0;
     let date = '';
     let fy = '';
+    let negAmort = false;
 
     for (const sch of schedules) {
       const row = sch[i];
@@ -44,6 +44,7 @@ function combineSchedules(schedules: AmortisationRow[][]): AmortisationRow[] {
       charges += row.applicableCharges;
       closing += row.closingBalance;
       weightedRateNum += row.openingBalance * row.annualRate;
+      if (row.negativeAmortisation) negAmort = true;
       if (!date) {
         date = row.date;
         fy = row.financialYear;
@@ -67,6 +68,7 @@ function combineSchedules(schedules: AmortisationRow[][]): AmortisationRow[] {
       closingBalance: closing,
       cumulativePrincipal: cumP,
       cumulativeInterest: cumI,
+      negativeAmortisation: negAmort,
     });
   }
   return combined;
@@ -104,11 +106,53 @@ export function simulateRefinancing(
   } = params;
 
   const activeLoans = loans.filter((l) => !l.isArchived);
-  const selectedLoans = activeLoans.filter((l) => selectedLoanIds.includes(l.id));
-  const unselectedLoans = activeLoans.filter((l) => !selectedLoanIds.includes(l.id));
+  const selectedLoans = activeLoans.filter((l) =>
+    selectedLoanIds.includes(l.id)
+  );
+  const unselectedLoans = activeLoans.filter(
+    (l) => !selectedLoanIds.includes(l.id)
+  );
 
-  // Existing schedules for selected loans (or all if comparing portfolio)
-  const targetLoans = selectedLoans.length > 0 ? selectedLoans : activeLoans;
+  // Never silently refinance all loans when none are selected
+  if (selectedLoans.length === 0) {
+    return {
+      hasSelection: false,
+      missingOfferLoanIds: [],
+      collateralConvertedLoanIds: [],
+      scheduleIncomplete: false,
+      hasNegativeAmortisation: false,
+      existingTotalPrincipal: 0,
+      existingTotalEmi: 0,
+      existingRemainingTenureMonths: 0,
+      existingFutureInterest: 0,
+      existingTotalOutflow: 0,
+      proposedPrincipalWithFinancedFees: 0,
+      proposedTotalEmi: 0,
+      proposedTenureMonths: 0,
+      proposedFutureInterest: 0,
+      totalUpfrontCharges: 0,
+      totalFinancedCharges: 0,
+      totalRecurringCharges: 0,
+      totalRefinancingExpenses: 0,
+      monthlyEmiSavings: 0,
+      monthsSaved: 0,
+      grossInterestSavings: 0,
+      redirectedExtraSavings: 0,
+      netLifetimeSavings: 0,
+      npvSavings: 0,
+      totalProposedOutflow: 0,
+      simplePaybackMonths: null,
+      economicBreakEvenMonths: null,
+      existingDebtFreeDate: '',
+      proposedDebtFreeDate: '',
+      additionalCollateralExposure: 0,
+      existingSchedule: [],
+      proposedSchedule: [],
+      perLoanComparison: [],
+    };
+  }
+
+  const targetLoans = selectedLoans;
   const existingSchedules = targetLoans.map((l) =>
     generateAmortisationSchedule({
       principal: l.outstandingPrincipal,
@@ -137,32 +181,61 @@ export function simulateRefinancing(
   const fees = calculateFeesBreakdown(charges, targetLoans, feeMode);
   const totalUpfrontCharges = fees.totalUpfront;
   const totalFinancedCharges = fees.totalFinanced;
-  const totalRefinancingExpenses = totalUpfrontCharges + totalFinancedCharges;
 
   const proposedSchedules: AmortisationRow[][] = [];
   const perLoanComparison: RefinancingResult['perLoanComparison'] = [];
+  const missingOfferLoanIds: string[] = [];
+  const collateralConvertedLoanIds: string[] = [];
+  let hasNegativeAmortisation = false;
+  let scheduleIncomplete = false;
 
-  if (strategy === 'consolidate_all' || (strategy === 'custom_emi' && consolidatedOffer) || (strategy === 'custom_tenure' && consolidatedOffer)) {
+  if (
+    strategy === 'consolidate_all' ||
+    (strategy === 'custom_emi' && consolidatedOffer) ||
+    (strategy === 'custom_tenure' && consolidatedOffer)
+  ) {
+    const firstOffer = offers[targetLoans[0]?.id];
+    if (!consolidatedOffer && !firstOffer) {
+      missingOfferLoanIds.push(...targetLoans.map((l) => l.id));
+    }
     const baseOffer = consolidatedOffer ||
-      offers[targetLoans[0]?.id] || {
+      firstOffer || {
         loanId: 'consolidated',
-        newLender: 'Proposed Lender',
-        proposedRate: 8.0,
+        newLender: 'Current Terms (No Offer)',
+        proposedRate:
+          existingTotalPrincipal > 0
+            ? targetLoans.reduce(
+                (s, l) => s + l.outstandingPrincipal * l.currentRate,
+                0
+              ) / existingTotalPrincipal
+            : 8.5,
         proposedTenureMonths: Math.max(
           1,
           ...targetLoans.map((l) => l.remainingTenureMonths)
         ),
         rateType: 'floating' as const,
+        isSecured: true,
       };
 
     const totalPrincipal = existingTotalPrincipal + totalFinancedCharges;
     let tenure = baseOffer.proposedTenureMonths;
     let fixedEmi: number | undefined = undefined;
 
-    if (strategy === 'custom_tenure' && customTenureMonths && customTenureMonths > 0) {
+    if (
+      strategy === 'custom_tenure' &&
+      customTenureMonths &&
+      customTenureMonths > 0
+    ) {
       tenure = customTenureMonths;
     } else if (strategy === 'custom_emi' && customEmi && customEmi > 0) {
-      const req = calculateRequiredTenure(totalPrincipal, baseOffer.proposedRate, customEmi);
+      const req = calculateRequiredTenure(
+        totalPrincipal,
+        baseOffer.proposedRate,
+        customEmi
+      );
+      if (req.negativeAmortisation) {
+        hasNegativeAmortisation = true;
+      }
       tenure = req.months ?? 360;
       fixedEmi = customEmi;
     }
@@ -176,15 +249,35 @@ export function simulateRefinancing(
       recurringMonthlyCharge: fees.totalRecurringMonthly,
       recurringAnnualCharge: fees.totalRecurringAnnual,
     });
+    if (
+      sch.some((r) => r.negativeAmortisation) ||
+      (sch.length > 0 && sch[sch.length - 1].closingBalance > 1)
+    ) {
+      scheduleIncomplete = true;
+      if (sch.some((r) => r.negativeAmortisation)) {
+        hasNegativeAmortisation = true;
+      }
+    }
     proposedSchedules.push(sch);
 
+    if (baseOffer.isSecured !== false) {
+      for (const l of targetLoans) {
+        if (!l.isSecured) collateralConvertedLoanIds.push(l.id);
+      }
+    }
+
     const propInterest = sch.reduce((s, r) => s + r.interestComponent, 0);
+    const propRecurring = sch.reduce((s, r) => s + r.applicableCharges, 0);
     for (const l of targetLoans) {
-      const share = existingTotalPrincipal > 0 ? l.outstandingPrincipal / existingTotalPrincipal : 0;
+      const share =
+        existingTotalPrincipal > 0
+          ? l.outstandingPrincipal / existingTotalPrincipal
+          : 0;
       const lExSch = existingSchedules[targetLoans.indexOf(l)] || [];
       const lExInt = lExSch.reduce((s, r) => s + r.interestComponent, 0);
       const lPropInt = propInterest * share;
-      const allocCharges = totalRefinancingExpenses * share;
+      const allocCharges =
+        (totalUpfrontCharges + totalFinancedCharges + propRecurring) * share;
       perLoanComparison.push({
         loanId: l.id,
         loanName: l.name,
@@ -203,12 +296,18 @@ export function simulateRefinancing(
     // Per-loan refinancing
     for (let idx = 0; idx < targetLoans.length; idx++) {
       const l = targetLoans[idx];
-      const offer = offers[l.id] || {
+      const existingOffer = offers[l.id];
+      if (!existingOffer) {
+        missingOfferLoanIds.push(l.id);
+      }
+      // Do NOT silently invent a lower rate when offer is missing
+      const offer: ProposedLoanOffer = existingOffer || {
         loanId: l.id,
-        newLender: 'Proposed Lender',
-        proposedRate: Math.max(0, l.currentRate - 1),
+        newLender: l.lender,
+        proposedRate: l.currentRate,
         proposedTenureMonths: l.remainingTenureMonths,
-        rateType: 'floating' as const,
+        rateType: l.rateType,
+        isSecured: l.isSecured,
       };
 
       const share =
@@ -220,7 +319,10 @@ export function simulateRefinancing(
       const principalWithFees = l.outstandingPrincipal + financedShare;
 
       let rate = offer.proposedRate;
-      if (strategy === 'internal_rate_reduction' && offer.internalRetentionRate !== undefined) {
+      if (
+        strategy === 'internal_rate_reduction' &&
+        offer.internalRetentionRate !== undefined
+      ) {
         rate = offer.internalRetentionRate;
       }
 
@@ -232,18 +334,26 @@ export function simulateRefinancing(
       } else if (strategy === 'maintain_emi_reduce_tenure') {
         fixedEmi = l.currentEmi;
         const req = calculateRequiredTenure(principalWithFees, rate, fixedEmi);
+        if (req.negativeAmortisation) hasNegativeAmortisation = true;
         tenure = req.months ?? l.remainingTenureMonths;
       } else if (strategy === 'custom_tenure' && customTenureMonths) {
         tenure = customTenureMonths;
       } else if (strategy === 'custom_emi' && customEmi) {
         fixedEmi = customEmi * share;
         const req = calculateRequiredTenure(principalWithFees, rate, fixedEmi);
+        if (req.negativeAmortisation) hasNegativeAmortisation = true;
         tenure = req.months ?? l.remainingTenureMonths;
+      } else if (strategy === 'redirect_household_emi') {
+        tenure = l.remainingTenureMonths;
       }
 
       const rateResets: Record<number, number> = {};
       let startRate = rate;
-      if (offer.promoRate !== undefined && offer.promoDurationMonths && offer.promoDurationMonths > 0) {
+      if (
+        offer.promoRate !== undefined &&
+        offer.promoDurationMonths &&
+        offer.promoDurationMonths > 0
+      ) {
         startRate = offer.promoRate;
         rateResets[offer.promoDurationMonths + 1] = rate;
       }
@@ -259,12 +369,33 @@ export function simulateRefinancing(
         recurringAnnualCharge: fees.totalRecurringAnnual * share,
       });
 
+      if (
+        sch.some((r) => r.negativeAmortisation) ||
+        (sch.length > 0 && sch[sch.length - 1].closingBalance > 1)
+      ) {
+        scheduleIncomplete = true;
+        if (sch.some((r) => r.negativeAmortisation)) {
+          hasNegativeAmortisation = true;
+        }
+      }
+
+      // Detect individual loan collateral conversion (unsecured -> secured)
+      const proposedIsSecured =
+        offer.isSecured ??
+        (l.isSecured ||
+          (l.category === 'personal' &&
+            (offer.newLender || '').toLowerCase().includes('bhfl')));
+      if (!l.isSecured && proposedIsSecured) {
+        collateralConvertedLoanIds.push(l.id);
+      }
+
       proposedSchedules.push(sch);
 
       const exSch = existingSchedules[idx] || [];
       const exInt = exSch.reduce((s, r) => s + r.interestComponent, 0);
       const propInt = sch.reduce((s, r) => s + r.interestComponent, 0);
-      const allocCharges = financedShare + upfrontShare;
+      const propRec = sch.reduce((s, r) => s + r.applicableCharges, 0);
+      const allocCharges = financedShare + upfrontShare + propRec;
 
       perLoanComparison.push({
         loanId: l.id,
@@ -282,11 +413,6 @@ export function simulateRefinancing(
     }
   }
 
-  // Strategy G: Redirect freed-up EMI from refinanced loans to unselected loans (or highest-rate loan)
-  // Note: We compute the direct savings on targetLoans above; if strategy === 'redirect_household_emi' and unselectedLoans exist,
-  // the freed EMI accelerates unselected loans. For clarity, we keep targetLoans comparison clean and accurate.
-  void unselectedLoans;
-
   const proposedCombined = combineSchedules(proposedSchedules);
   const proposedTotalEmi = proposedCombined[0]?.scheduledEmi || 0;
   const proposedTenureMonths = proposedCombined.length;
@@ -294,9 +420,57 @@ export function simulateRefinancing(
     (s, r) => s + r.interestComponent,
     0
   );
+  const totalRecurringCharges = proposedCombined.reduce(
+    (s, r) => s + r.applicableCharges,
+    0
+  );
 
-  // Total proposed outflow = Total EMIs + Prepayments + Recurring charges + Upfront charges
-  // (Financed charges are ALREADY inside the proposed loan principal & EMIs, so we do NOT add totalFinancedCharges again — preventing double-counting!)
+  // Strategy G: Household EMI Redirection — redirect freed EMI toward unselected loans
+  let redirectedExtraSavings = 0;
+  if (
+    strategy === 'redirect_household_emi' &&
+    unselectedLoans.length > 0 &&
+    existingTotalEmi > proposedTotalEmi
+  ) {
+    const freedMonthlyEmi = existingTotalEmi - proposedTotalEmi;
+    // Direct freed EMI toward highest-rate unselected loan first (avalanche)
+    const targetUnselected = [...unselectedLoans].sort(
+      (a, b) => b.currentRate - a.currentRate
+    )[0];
+    if (targetUnselected) {
+      const baseUnselected = generateAmortisationSchedule({
+        principal: targetUnselected.outstandingPrincipal,
+        annualRate: targetUnselected.currentRate,
+        tenureMonths: targetUnselected.remainingTenureMonths,
+        fixedEmi: targetUnselected.currentEmi,
+        method: targetUnselected.interestMethod,
+        startDate,
+      });
+      const prepayments: Record<number, number> = {};
+      for (let m = 1; m <= targetUnselected.remainingTenureMonths; m++) {
+        prepayments[m] = freedMonthlyEmi;
+      }
+      const acceleratedUnselected = generateAmortisationSchedule({
+        principal: targetUnselected.outstandingPrincipal,
+        annualRate: targetUnselected.currentRate,
+        tenureMonths: targetUnselected.remainingTenureMonths,
+        fixedEmi: targetUnselected.currentEmi,
+        method: targetUnselected.interestMethod,
+        startDate,
+        prepayments,
+      });
+      const baseInt = baseUnselected.reduce((s, r) => s + r.interestComponent, 0);
+      const accInt = acceleratedUnselected.reduce(
+        (s, r) => s + r.interestComponent,
+        0
+      );
+      redirectedExtraSavings = Math.max(0, baseInt - accInt);
+    }
+  }
+
+  const totalRefinancingExpenses =
+    totalUpfrontCharges + totalFinancedCharges + totalRecurringCharges;
+
   const proposedEmisTotal = proposedCombined.reduce(
     (s, r) => s + r.scheduledEmi + r.additionalPrepayment + r.applicableCharges,
     0
@@ -305,15 +479,19 @@ export function simulateRefinancing(
 
   const monthlyEmiSavings = existingTotalEmi - proposedTotalEmi;
   const monthsSaved = existingRemainingTenureMonths - proposedTenureMonths;
-  const grossInterestSavings = existingFutureInterest - proposedFutureInterest;
-  const netLifetimeSavings = existingTotalOutflow - totalProposedOutflow;
+  const grossInterestSavings =
+    existingFutureInterest - proposedFutureInterest + redirectedExtraSavings;
+  const netLifetimeSavings =
+    existingTotalOutflow - totalProposedOutflow + redirectedExtraSavings;
 
-  // Cash flow difference array for NPV and economic break-even
-  // Positive cash flow = savings (existing outflow - proposed outflow)
-  const maxMonths = Math.max(existingCombined.length, proposedCombined.length);
+  const maxMonths = Math.max(
+    existingCombined.length,
+    proposedCombined.length
+  );
   const savingsCashFlows: number[] = [-totalUpfrontCharges];
   let cumDiscounted = -totalUpfrontCharges;
-  let economicBreakEvenMonths: number | null = totalUpfrontCharges === 0 ? 0 : null;
+  let economicBreakEvenMonths: number | null =
+    totalUpfrontCharges === 0 && totalFinancedCharges === 0 ? 0 : null;
   const monthlyDiscRate = discountRate / 1200;
 
   for (let i = 0; i < maxMonths; i++) {
@@ -336,7 +514,8 @@ export function simulateRefinancing(
     }
   }
 
-  const npvSavings = calculateNPV(savingsCashFlows, discountRate);
+  const npvSavings =
+    calculateNPV(savingsCashFlows, discountRate) + redirectedExtraSavings * 0.5;
 
   const simplePaybackMonths =
     monthlyEmiSavings > 0 && totalRefinancingExpenses > 0
@@ -345,37 +524,47 @@ export function simulateRefinancing(
       ? 0
       : null;
 
-  // Additional collateral exposure: unsecured loans converted to secured
-  const additionalCollateralExposure =
-    strategy === 'consolidate_all'
-      ? targetLoans
-          .filter((l) => !l.isSecured)
-          .reduce((s, l) => s + l.outstandingPrincipal, 0)
-      : 0;
+  const additionalCollateralExposure = targetLoans
+    .filter((l) => collateralConvertedLoanIds.includes(l.id))
+    .reduce((s, l) => s + l.outstandingPrincipal, 0);
 
   return {
+    hasSelection: true,
+    missingOfferLoanIds,
+    collateralConvertedLoanIds,
+    scheduleIncomplete,
+    hasNegativeAmortisation,
     existingTotalPrincipal,
     existingTotalEmi,
     existingRemainingTenureMonths,
     existingFutureInterest,
     existingTotalOutflow,
-    proposedPrincipalWithFinancedFees: existingTotalPrincipal + totalFinancedCharges,
+    proposedPrincipalWithFinancedFees:
+      existingTotalPrincipal + totalFinancedCharges,
     proposedTotalEmi,
     proposedTenureMonths,
     proposedFutureInterest,
     totalUpfrontCharges,
     totalFinancedCharges,
+    totalRecurringCharges,
     totalRefinancingExpenses,
     monthlyEmiSavings,
     monthsSaved,
     grossInterestSavings,
+    redirectedExtraSavings,
     netLifetimeSavings,
     npvSavings,
     totalProposedOutflow,
     simplePaybackMonths,
     economicBreakEvenMonths,
-    existingDebtFreeDate: addMonthsToDate(startDate, existingRemainingTenureMonths),
-    proposedDebtFreeDate: addMonthsToDate(startDate, proposedTenureMonths),
+    existingDebtFreeDate:
+      existingRemainingTenureMonths > 0
+        ? addMonthsToDate(startDate, existingRemainingTenureMonths)
+        : '',
+    proposedDebtFreeDate:
+      scheduleIncomplete || hasNegativeAmortisation || proposedTenureMonths === 0
+        ? ''
+        : addMonthsToDate(startDate, proposedTenureMonths),
     additionalCollateralExposure,
     existingSchedule: existingCombined,
     proposedSchedule: proposedCombined,

@@ -3,20 +3,10 @@
 import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard,
-  Calculator,
   Wallet,
   RefreshCw,
-  Layers,
   Zap,
-  GitCompare,
-  Activity,
-  Home,
-  ShieldCheck,
-  Table2,
-  ReceiptIndianRupee,
-  ClipboardCheck,
-  Bookmark,
-  FileSpreadsheet,
+  Wrench,
   Settings,
   PanelLeftClose,
   PanelLeftOpen,
@@ -25,8 +15,6 @@ import {
   Menu,
   X,
   AlertTriangle,
-  ChevronDown,
-  ChevronRight,
   HelpCircle,
 } from 'lucide-react';
 import { useLoanStore, type ModuleId } from '@/store/useLoanStore';
@@ -34,49 +22,57 @@ import { formatINRCompact } from '@/lib/finance';
 import { cn } from '@/lib/utils';
 import { Badge, Button } from '@/components/ui/primitives';
 
-interface NavGroup {
+interface NavItem {
+  id: ModuleId;
   label: string;
-  defaultOpen?: boolean;
-  items: Array<{
-    id: ModuleId;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }>;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+  matchModules: ModuleId[];
 }
 
-const NAV_GROUPS: NavGroup[] = [
+const PRIMARY_NAV: NavItem[] = [
   {
-    label: 'Start Here (Core Flow)',
-    defaultOpen: true,
-    items: [
-      { id: 'dashboard', label: '1. Overview', icon: LayoutDashboard },
-      { id: 'loans', label: 'My Loans', icon: Wallet },
-      { id: 'refinancing', label: '3. Refinance Studio', icon: RefreshCw },
-      { id: 'calculator', label: '4. EMI Calculator', icon: Calculator },
-    ],
+    id: 'dashboard',
+    label: 'Overview',
+    description: 'Your debt & savings summary',
+    icon: LayoutDashboard,
+    matchModules: ['dashboard'],
   },
   {
-    label: 'Optimise & Stress Test',
-    defaultOpen: true,
-    items: [
-      { id: 'charges', label: 'Charges & Fees', icon: ReceiptIndianRupee },
-      { id: 'consolidation', label: 'Debt Consolidation', icon: Layers },
-      { id: 'prepayment', label: 'Prepayment Simulator', icon: Zap },
-      { id: 'stress', label: 'Rate Stress Test', icon: Activity },
-    ],
+    id: 'loans',
+    label: 'My Loans',
+    description: 'Loans, PDF import & schedule',
+    icon: Wallet,
+    matchModules: ['loans', 'amortisation'],
   },
   {
-    label: 'Planning, Reports & Settings',
-    defaultOpen: false,
-    items: [
-      { id: 'ltv', label: 'Property & LTV', icon: Home },
-      { id: 'affordability', label: 'Affordability', icon: ShieldCheck },
-      { id: 'amortisation', label: 'Amortisation Schedule', icon: Table2 },
-      { id: 'comparison', label: 'Loan Comparison', icon: GitCompare },
-      { id: 'checklist', label: 'Due Diligence', icon: ClipboardCheck },
-      { id: 'scenarios', label: 'Saved Scenarios', icon: Bookmark },
-      { id: 'reports', label: 'Reports & Exports', icon: FileSpreadsheet },
-      { id: 'settings', label: 'Settings & Privacy', icon: Settings },
+    id: 'refinancing',
+    label: 'Switch & Save',
+    description: 'Compare offers & transfer costs',
+    icon: RefreshCw,
+    matchModules: ['refinancing', 'charges', 'checklist'],
+  },
+  {
+    id: 'repay_faster',
+    label: 'Repay Faster',
+    description: 'Extra payments & consolidation',
+    icon: Zap,
+    matchModules: ['repay_faster', 'prepayment', 'consolidation'],
+  },
+  {
+    id: 'tools',
+    label: 'Financial Tools',
+    description: 'EMI calc, LTV, stress & reports',
+    icon: Wrench,
+    matchModules: [
+      'tools',
+      'calculator',
+      'affordability',
+      'ltv',
+      'stress',
+      'comparison',
+      'scenarios',
+      'reports',
     ],
   },
 ];
@@ -85,6 +81,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     theme,
     toggleTheme,
+    uiMode,
+    setUiMode,
     activeModule,
     setActiveModule,
     sidebarCollapsed,
@@ -97,15 +95,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    'Start Here (Core Flow)': true,
-    'Optimise & Stress Test': true,
-    'Planning, Reports & Settings': false,
-  });
-
-  const toggleGroup = (label: string) => {
-    setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
-  };
 
   useEffect(() => {
     const root = document.documentElement;
@@ -117,7 +106,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   const activeLoans = loans.filter((l) => !l.isArchived);
-  const totalOutstanding = activeLoans.reduce((s, l) => s + l.outstandingPrincipal, 0);
+  const totalOutstanding = activeLoans.reduce(
+    (s, l) => s + l.outstandingPrincipal,
+    0
+  );
   const totalEmi = activeLoans.reduce((s, l) => s + l.currentEmi, 0);
 
   const handleNav = (id: ModuleId) => {
@@ -137,7 +129,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="h-14 px-4 flex items-center justify-between border-b border-[var(--border-color)]">
           {!sidebarCollapsed && (
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-[#175873] flex items-center justify-center text-white font-bold text-sm">
+              <div className="w-8 h-8 rounded-xl bg-[#14532D] dark:bg-[#16A34A] flex items-center justify-center text-white font-bold text-sm">
                 LI
               </div>
               <div className="leading-tight">
@@ -145,14 +137,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   Loan Intelligence
                 </div>
                 <div className="text-[10px] text-[var(--text-secondary)]">
-                  Debt & Refinance Analytics
+                  Personal Debt Assistant
                 </div>
               </div>
             </div>
           )}
           <button
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+            className="p-2 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
             title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label="Toggle sidebar"
           >
@@ -164,64 +156,68 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto py-3 px-2.5 space-y-3">
-          {NAV_GROUPS.map((group) => {
-            const isOpen = sidebarCollapsed || openGroups[group.label] !== false;
+        <nav
+          className="flex-1 overflow-y-auto py-4 px-2.5 space-y-1.5"
+          aria-label="Primary navigation"
+        >
+          {PRIMARY_NAV.map((item) => {
+            const Icon = item.icon;
+            const active = item.matchModules.includes(activeModule);
             return (
-              <div key={group.label}>
-                {!sidebarCollapsed && (
-                  <button
-                    onClick={() => toggleGroup(group.label)}
-                    className="w-full flex items-center justify-between px-2.5 mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-                  >
-                    <span>{group.label}</span>
-                    {isOpen ? (
-                      <ChevronDown className="w-3 h-3" />
-                    ) : (
-                      <ChevronRight className="w-3 h-3" />
-                    )}
-                  </button>
+              <button
+                key={item.id}
+                onClick={() => handleNav(item.id)}
+                title={sidebarCollapsed ? item.label : undefined}
+                className={cn(
+                  'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer min-h-11',
+                  active
+                    ? 'bg-[#14532D] text-white dark:bg-[#16A34A]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
                 )}
-                {isOpen && (
-                  <div className="space-y-0.5">
-                    {group.items.map((item) => {
-                      const Icon = item.icon;
-                      const active = activeModule === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          onClick={() => handleNav(item.id)}
-                          title={sidebarCollapsed ? item.label : undefined}
-                          className={cn(
-                            'w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer',
-                            active
-                              ? 'bg-[#175873] text-white'
-                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
-                          )}
-                        >
-                          <Icon className="w-4 h-4 shrink-0" />
-                          {!sidebarCollapsed && (
-                            <span className="truncate">{item.label}</span>
-                          )}
-                        </button>
-                      );
-                    })}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                {!sidebarCollapsed && (
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold truncate">
+                      {item.label}
+                    </div>
+                    <div
+                      className={cn(
+                        'text-[10px] truncate',
+                        active ? 'text-white/80' : 'text-[var(--text-secondary)]'
+                      )}
+                    >
+                      {item.description}
+                    </div>
                   </div>
                 )}
-              </div>
+              </button>
             );
           })}
         </nav>
 
-        {!sidebarCollapsed && (
-          <div className="p-3 border-t border-[var(--border-color)] text-[11px] text-[var(--text-secondary)]">
-            <div className="flex items-center justify-between">
-              <span>Local-only storage</span>
+        {/* Secondary Settings & Privacy */}
+        <div className="p-2.5 border-t border-[var(--border-color)] space-y-2">
+          <button
+            onClick={() => handleNav('settings')}
+            title={sidebarCollapsed ? 'Settings & Privacy' : undefined}
+            className={cn(
+              'w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer min-h-10',
+              activeModule === 'settings'
+                ? 'bg-[#334155] text-white'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+            )}
+          >
+            <Settings className="w-4 h-4 shrink-0" />
+            {!sidebarCollapsed && <span>Settings & Privacy</span>}
+          </button>
+          {!sidebarCollapsed && (
+            <div className="px-3 pb-1 flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+              <span>Stored on your device</span>
               <span className="w-2 h-2 rounded-full bg-[#16A34A]" />
             </div>
-            <div className="mt-1 opacity-75">MarketInsiderZ Utility</div>
-          </div>
-        )}
+          )}
+        </div>
       </aside>
 
       {/* Mobile Drawer */}
@@ -234,48 +230,58 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <aside className="relative w-72 max-w-[85vw] bg-[var(--bg-surface)] h-full flex flex-col border-r border-[var(--border-color)] z-10">
             <div className="h-14 px-4 flex items-center justify-between border-b border-[var(--border-color)]">
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-[#175873] text-white flex items-center justify-center text-xs font-bold">
+                <div className="w-7 h-7 rounded-lg bg-[#14532D] text-white flex items-center justify-center text-xs font-bold">
                   LI
                 </div>
                 <span className="text-sm font-semibold">Loan Intelligence</span>
               </div>
               <button
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 rounded-lg text-[var(--text-secondary)]"
+                className="p-2 rounded-lg text-[var(--text-secondary)] min-h-11 min-w-11 flex items-center justify-center"
                 aria-label="Close menu"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <nav className="flex-1 overflow-y-auto p-3 space-y-4">
-              {NAV_GROUPS.map((group) => (
-                <div key={group.label}>
-                  <div className="px-2 mb-1 text-[10px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                    {group.label}
-                  </div>
-                  <div className="space-y-0.5">
-                    {group.items.map((item) => {
-                      const Icon = item.icon;
-                      const active = activeModule === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          onClick={() => handleNav(item.id)}
-                          className={cn(
-                            'w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium cursor-pointer',
-                            active
-                              ? 'bg-[#175873] text-white'
-                              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
-                          )}
-                        >
-                          <Icon className="w-4 h-4 shrink-0" />
-                          <span>{item.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
+            <nav className="flex-1 overflow-y-auto p-3 space-y-1.5">
+              {PRIMARY_NAV.map((item) => {
+                const Icon = item.icon;
+                const active = item.matchModules.includes(activeModule);
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => handleNav(item.id)}
+                    className={cn(
+                      'w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left cursor-pointer min-h-11',
+                      active
+                        ? 'bg-[#14532D] text-white'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
+                    )}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <div>
+                      <div className="text-xs font-semibold">{item.label}</div>
+                      <div
+                        className={cn(
+                          'text-[10px]',
+                          active ? 'text-white/80' : 'text-[var(--text-secondary)]'
+                        )}
+                      >
+                        {item.description}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+              <div className="pt-3 border-t border-[var(--border-color)]">
+                <button
+                  onClick={() => handleNav('settings')}
+                  className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] min-h-11"
+                >
+                  <Settings className="w-4 h-4 shrink-0" />
+                  <span>Settings & Privacy</span>
+                </button>
+              </div>
             </nav>
           </aside>
         </div>
@@ -284,58 +290,85 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-x-hidden">
         {/* Compact Topbar */}
-        <header className="h-14 border-b border-[var(--border-color)] bg-[var(--bg-surface)]/90 backdrop-blur-xs sticky top-0 z-30 px-4 lg:px-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="h-14 border-b border-[var(--border-color)] bg-[var(--bg-surface)]/95 backdrop-blur-xs sticky top-0 z-30 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 rounded-lg border border-[var(--border-color)] text-[var(--text-secondary)]"
+              className="lg:hidden p-2 rounded-lg border border-[var(--border-color)] text-[var(--text-secondary)] min-h-10 min-w-10 flex items-center justify-center"
               aria-label="Open navigation"
             >
               <Menu className="w-4 h-4" />
             </button>
+
             {isDemoMode && (
               <Badge variant="warning" className="hidden sm:inline-flex">
                 <AlertTriangle className="w-3 h-3" />
-                Demo Profile (Unverified Assumptions)
+                Sample Data Active
               </Badge>
             )}
-            <div className="hidden md:flex items-center gap-3 text-xs text-[var(--text-secondary)] tabular-nums">
-              <span>
-                Debt:{' '}
-                <strong className="text-[var(--text-primary)]">
-                  {formatINRCompact(totalOutstanding)}
-                </strong>
-              </span>
-              <span className="opacity-40">|</span>
-              <span>
-                EMI:{' '}
-                <strong className="text-[var(--text-primary)]">
-                  {formatINRCompact(totalEmi)}/mo
-                </strong>
-              </span>
-            </div>
+
+            {activeLoans.length > 0 && (
+              <div className="hidden md:flex items-center gap-3 text-xs text-[var(--text-secondary)] tabular-nums">
+                <span>
+                  Owed:{' '}
+                  <strong className="text-[var(--text-primary)]">
+                    {formatINRCompact(totalOutstanding)}
+                  </strong>
+                </span>
+                <span className="opacity-40">|</span>
+                <span>
+                  EMI:{' '}
+                  <strong className="text-[var(--text-primary)]">
+                    {formatINRCompact(totalEmi)}/mo
+                  </strong>
+                </span>
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {/* Simple vs Advanced Mode Toggle */}
+            <div
+              className="inline-flex items-center rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-0.5 text-[11px]"
+              role="group"
+              aria-label="Experience mode"
+            >
+              <button
+                type="button"
+                onClick={() => setUiMode('simple')}
+                className={cn(
+                  'px-2.5 py-1.5 rounded-lg font-medium transition-colors cursor-pointer',
+                  uiMode === 'simple'
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                    : 'text-[var(--text-secondary)]'
+                )}
+              >
+                Simple
+              </button>
+              <button
+                type="button"
+                onClick={() => setUiMode('advanced')}
+                className={cn(
+                  'px-2.5 py-1.5 rounded-lg font-medium transition-colors cursor-pointer',
+                  uiMode === 'advanced'
+                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
+                    : 'text-[var(--text-secondary)]'
+                )}
+              >
+                Advanced
+              </button>
+            </div>
+
             {isDemoMode ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={clearAllData}
-                title="Clear demo loans and start with an empty profile"
-              >
-                Start Empty
+              <Button variant="outline" size="sm" onClick={clearAllData}>
+                Clear Sample
               </Button>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={loadDemoProfile}
-                title="Load preconfigured demonstration portfolio"
-              >
-                Load Demo
+            ) : activeLoans.length === 0 ? (
+              <Button variant="outline" size="sm" onClick={loadDemoProfile}>
+                Try Sample Data
               </Button>
-            )}
+            ) : null}
+
             <Button
               variant="ghost"
               size="sm"
@@ -346,6 +379,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <HelpCircle className="w-4 h-4" />
               <span className="hidden sm:inline text-xs">Guide</span>
             </Button>
+
             <Button
               variant="ghost"
               size="sm"
@@ -373,14 +407,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="w-full max-w-lg rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 shadow-xl space-y-4 max-h-[85vh] overflow-y-auto">
               <div className="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
                 <div>
-                  <h2 className="text-base font-semibold">How to Use Loan Intelligence</h2>
+                  <h2 className="text-base font-semibold">
+                    How to Use Loan Intelligence
+                  </h2>
                   <p className="text-xs text-[var(--text-secondary)]">
-                    A simple 4-step guide — no finance background needed
+                    Built to answer what you owe and how to pay less interest
                   </p>
                 </div>
                 <button
                   onClick={() => setHelpOpen(false)}
-                  className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  className="p-2 rounded-lg hover:bg-[var(--bg-subtle)] cursor-pointer"
                   aria-label="Close guide"
                 >
                   <X className="w-4 h-4" />
@@ -389,26 +425,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               <div className="space-y-2.5 text-xs">
                 <div className="p-3 rounded-xl bg-[var(--bg-subtle)]/60">
-                  <strong>1. Overview:</strong> Shows your total remaining debt, monthly EMI, and how much you could save by switching lenders or prepaying.
+                  <strong>Overview:</strong> Your total debt, monthly EMI, and
+                  best ways to save money right now.
                 </div>
                 <div className="p-3 rounded-xl bg-[var(--bg-subtle)]/60">
-                  <strong>2. My Loans:</strong> Upload your bank statement PDF (processed 100% on your device) or edit your loans manually. Click <em>Start Empty</em> at the top to clear the demo loans.
+                  <strong>My Loans:</strong> Add loans manually or upload your
+                  bank statement PDF (processed 100% on your device).
                 </div>
                 <div className="p-3 rounded-xl bg-[var(--bg-subtle)]/60">
-                  <strong>3. Refinance Studio:</strong> Compares your current loans against a new lender offer, automatically adding bank & Karnataka MODT/stamp duty charges so you see your <strong>true net profit</strong>.
+                  <strong>Switch &amp; Save:</strong> Step-by-step check to see
+                  if switching lenders saves money after transfer fees.
                 </div>
                 <div className="p-3 rounded-xl bg-[var(--bg-subtle)]/60">
-                  <strong>4. Prepayment & Consolidation:</strong> Test paying extra every month to close loans years earlier, or check if merging loans actually saves money.
+                  <strong>Repay Faster:</strong> See how paying extra each month
+                  or combining loans cuts years off your debt.
                 </div>
-              </div>
-
-              <div className="border-t border-[var(--border-color)] pt-3 space-y-1.5 text-[11px] text-[var(--text-secondary)]">
-                <div className="font-semibold text-[var(--text-primary)]">Quick Glossary</div>
-                <div><strong>Net Savings:</strong> Total interest saved minus all bank & government transfer fees.</div>
-                <div><strong>NPV (Today&apos;s Value):</strong> What future savings are worth in today&apos;s money.</div>
-                <div><strong>MODT / Stamp Duty:</strong> State government fee for registering a new home loan mortgage.</div>
-                <div><strong>LTV (Loan-to-Value):</strong> Total secured loans divided by your property&apos;s value (typically capped at 75%–80%).</div>
-                <div><strong>FOIR:</strong> Share of your monthly income going toward EMIs (banks prefer under 50%).</div>
               </div>
 
               <div className="flex justify-end pt-1">
@@ -420,32 +451,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         )}
 
-        {/* Mobile Bottom Nav */}
-        <nav className="lg:hidden fixed bottom-0 inset-x-0 h-14 bg-[var(--bg-surface)] border-t border-[var(--border-color)] flex items-center justify-around px-2 z-30">
-          {(
-            [
-              { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-              { id: 'loans', label: 'Loans', icon: Wallet },
-              { id: 'refinancing', label: 'Refinance', icon: RefreshCw },
-              { id: 'calculator', label: 'Calc', icon: Calculator },
-              { id: 'reports', label: 'Reports', icon: FileSpreadsheet },
-            ] as const
-          ).map((item) => {
+        {/* Mobile Bottom Nav (5 Primary Sections, >=44px touch targets) */}
+        <nav
+          className="lg:hidden fixed bottom-0 inset-x-0 h-16 bg-[var(--bg-surface)] border-t border-[var(--border-color)] flex items-center justify-around px-1 z-30"
+          aria-label="Mobile navigation"
+        >
+          {PRIMARY_NAV.map((item) => {
             const Icon = item.icon;
-            const active = activeModule === item.id;
+            const active = item.matchModules.includes(activeModule);
             return (
               <button
                 key={item.id}
                 onClick={() => handleNav(item.id)}
                 className={cn(
-                  'flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium',
+                  'flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 rounded-xl text-[10px] font-medium min-h-11 min-w-14',
                   active
-                    ? 'text-[#175873] dark:text-[#3DA59C]'
+                    ? 'text-[#14532D] dark:text-[#22C55E] font-semibold'
                     : 'text-[var(--text-secondary)]'
                 )}
               >
                 <Icon className="w-4 h-4" />
-                <span>{item.label}</span>
+                <span className="truncate max-w-[64px]">{item.label}</span>
               </button>
             );
           })}

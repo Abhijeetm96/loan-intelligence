@@ -3,14 +3,14 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg-page: #F6F8FA;
+  --bg-page: #FAF9F6;
   --bg-surface: #FFFFFF;
-  --bg-subtle: #EEF2F6;
-  --text-primary: #0F172A;
+  --bg-subtle: #F1F5F3;
+  --text-primary: #1E293B;
   --text-secondary: #475569;
   --border-color: #E2E8F0;
-  --primary: #175873;
-  --accent: #3DA59C;
+  --primary: #14532D;
+  --accent: #334155;
   --positive: #16A34A;
   --negative: #DC2626;
   --warning: #D97706;
@@ -23,8 +23,8 @@
   --text-primary: #F1F5F9;
   --text-secondary: #94A3B8;
   --border-color: #1E293B;
-  --primary: #257D9E;
-  --accent: #3DA59C;
+  --primary: #16A34A;
+  --accent: #64748B;
   --positive: #22C55E;
   --negative: #EF4444;
   --warning: #F59E0B;
@@ -45,6 +45,15 @@ body {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Accessible focus indicators */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 /* Custom sleek range slider */

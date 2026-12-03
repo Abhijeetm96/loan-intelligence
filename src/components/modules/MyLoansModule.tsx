@@ -30,6 +30,8 @@ import {
   type LoanProfile,
 } from '@/lib/finance';
 import { extractTextFromPdfFile } from '@/lib/pdfExtract';
+import { OnboardingWizard } from './OnboardingWizard';
+import { AmortisationModule } from './AmortisationModule';
 import {
   Badge,
   Button,
@@ -90,6 +92,8 @@ export function MyLoansModule() {
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<LoanProfile | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [subTab, setSubTab] = useState<'portfolio' | 'schedule'>('portfolio');
   const [showArchived, setShowArchived] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfNotice, setPdfNotice] = useState<{
@@ -147,10 +151,31 @@ export function MyLoansModule() {
   };
 
   const handleAddNew = () => {
-    const blank = createBlankLoan();
-    setEditingId(blank.id);
-    setDraft(blank);
+    setShowOnboarding(true);
+    setDraft(null);
   };
+
+  if (subTab === 'schedule') {
+    return (
+      <div className="space-y-4">
+        <div className="inline-flex rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-1 text-xs">
+          <button
+            onClick={() => setSubTab('portfolio')}
+            className="px-3.5 py-1.5 rounded-lg font-medium text-[var(--text-secondary)] cursor-pointer"
+          >
+            Loan Portfolio
+          </button>
+          <button
+            onClick={() => setSubTab('schedule')}
+            className="px-3.5 py-1.5 rounded-lg font-medium bg-[var(--bg-surface)] shadow-xs cursor-pointer"
+          >
+            Repayment Schedule
+          </button>
+        </div>
+        <AmortisationModule />
+      </div>
+    );
+  }
 
   const recalcDraftFromTerms = (next: LoanProfile) => {
     const emi = Math.round(
@@ -183,6 +208,21 @@ export function MyLoansModule() {
 
   return (
     <div className="space-y-5">
+      <div className="inline-flex rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)] p-1 text-xs">
+        <button
+          onClick={() => setSubTab('portfolio')}
+          className="px-3.5 py-1.5 rounded-lg font-medium bg-[var(--bg-surface)] shadow-xs cursor-pointer"
+        >
+          Loan Portfolio
+        </button>
+        <button
+          onClick={() => setSubTab('schedule')}
+          className="px-3.5 py-1.5 rounded-lg font-medium text-[var(--text-secondary)] cursor-pointer"
+        >
+          Repayment Schedule
+        </button>
+      </div>
+
       <PageHeader
         title="My Loans"
         description="Manage existing debt facilities with manual lender-statement overrides and automatic reconciliation checks."
@@ -265,6 +305,16 @@ export function MyLoansModule() {
           </div>
         )}
       </Card>
+
+      {showOnboarding && (
+        <OnboardingWizard
+          onComplete={(loan) => {
+            addLoan(loan);
+            setShowOnboarding(false);
+          }}
+          onCancel={() => setShowOnboarding(false)}
+        />
+      )}
 
       {draft && (
         <Card className="border-[#175873]">

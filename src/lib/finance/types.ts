@@ -187,6 +187,7 @@ export interface ProposedLoanOffer {
   proposedTenureMonths: number;
   proposedEmi?: number;
   rateType: RateType;
+  isSecured?: boolean;
   benchmark?: string;
   spread?: number;
   promoRate?: number;
@@ -225,6 +226,11 @@ export interface YearlyAmortisationSummary {
 }
 
 export interface RefinancingResult {
+  hasSelection: boolean;
+  missingOfferLoanIds: string[];
+  collateralConvertedLoanIds: string[];
+  scheduleIncomplete: boolean;
+  hasNegativeAmortisation: boolean;
   existingTotalPrincipal: number;
   existingTotalEmi: number;
   existingRemainingTenureMonths: number;
@@ -236,10 +242,12 @@ export interface RefinancingResult {
   proposedFutureInterest: number;
   totalUpfrontCharges: number;
   totalFinancedCharges: number;
+  totalRecurringCharges: number;
   totalRefinancingExpenses: number;
   monthlyEmiSavings: number;
   monthsSaved: number;
   grossInterestSavings: number;
+  redirectedExtraSavings: number;
   netLifetimeSavings: number;
   npvSavings: number;
   totalProposedOutflow: number;

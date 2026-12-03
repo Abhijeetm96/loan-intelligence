@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { OnboardingWizard } from './OnboardingWizard';
 import {
   ResponsiveContainer,
   PieChart,
@@ -66,8 +67,11 @@ export function DashboardModule() {
     chartGranularity,
     setChartGranularity,
     setActiveModule,
+    addLoan,
     loadDemoProfile,
   } = useLoanStore();
+
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   const activeLoans = useMemo(() => loans.filter((l) => !l.isArchived), [loans]);
 
@@ -277,25 +281,90 @@ export function DashboardModule() {
   }, [refiResult.existingSchedule, chartGranularity]);
 
   if (activeLoans.length === 0) {
+    if (showOnboarding) {
+      return (
+        <div className="py-4">
+          <OnboardingWizard
+            onComplete={(loan) => {
+              addLoan(loan);
+              setShowOnboarding(false);
+            }}
+            onCancel={() => setShowOnboarding(false)}
+          />
+        </div>
+      );
+    }
+
     return (
-      <div>
-        <PageHeader
-          title="Overview Dashboard"
-          description="Your debt position, refinancing savings, and repayment trajectory."
-        />
-        <Card className="p-10 text-center max-w-lg mx-auto mt-8">
-          <Wallet className="w-10 h-10 mx-auto text-[#175873] mb-3" />
-          <h2 className="text-base font-semibold">No active loans in your profile</h2>
-          <p className="text-xs text-[var(--text-secondary)] mt-1 mb-5">
-            Add your own loans in My Loans or load the preconfigured Indian borrower demonstration profile.
-          </p>
-          <div className="flex items-center justify-center gap-3">
-            <Button onClick={() => setActiveModule('loans')}>Add a Loan</Button>
-            <Button variant="outline" onClick={loadDemoProfile}>
-              Load Demo Profile
-            </Button>
+      <div className="max-w-3xl mx-auto py-8 sm:py-14 space-y-8">
+        <div className="text-center space-y-3">
+          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#14532D] text-white font-bold text-lg shadow-xs">
+            LI
           </div>
-        </Card>
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
+            Understand your loans. Pay less interest. Become debt-free sooner.
+          </h1>
+          <p className="text-sm sm:text-base text-[var(--text-secondary)] max-w-xl mx-auto">
+            Add your existing loans and discover how much you could save by switching
+            lenders or changing your repayment plan.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <button
+            onClick={() => setShowOnboarding(true)}
+            className="p-5 rounded-2xl border-2 border-[#14532D] bg-[#14532D]/[0.04] hover:bg-[#14532D]/[0.08] text-left transition-colors cursor-pointer flex flex-col justify-between gap-3"
+          >
+            <div>
+              <div className="text-sm font-semibold text-[#14532D] dark:text-[#22C55E]">
+                1. Add my existing loans
+              </div>
+              <p className="text-xs text-[var(--text-secondary)] mt-1">
+                Upload a bank statement PDF or enter your loan balance and rate in 30
+                seconds.
+              </p>
+            </div>
+            <span className="text-xs font-semibold text-[#14532D] dark:text-[#22C55E]">
+              Get started →
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveModule('calculator')}
+            className="p-5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] hover:border-[#14532D] text-left transition-colors cursor-pointer flex flex-col justify-between gap-3"
+          >
+            <div>
+              <div className="text-sm font-semibold">2. Calculate a new loan</div>
+              <p className="text-xs text-[var(--text-secondary)] mt-1">
+                Check monthly EMI, total interest, and eligibility before applying.
+              </p>
+            </div>
+            <span className="text-xs font-semibold text-[var(--text-secondary)]">
+              Open calculator →
+            </span>
+          </button>
+
+          <button
+            onClick={loadDemoProfile}
+            className="p-5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] hover:border-[#14532D] text-left transition-colors cursor-pointer flex flex-col justify-between gap-3"
+          >
+            <div>
+              <div className="text-sm font-semibold">3. Explore with sample data</div>
+              <p className="text-xs text-[var(--text-secondary)] mt-1">
+                Try the dashboard with a pre-built Indian borrower portfolio (2 home
+                loans + 1 personal loan).
+              </p>
+            </div>
+            <span className="text-xs font-semibold text-[var(--text-secondary)]">
+              Load sample →
+            </span>
+          </button>
+        </div>
+
+        <p className="text-center text-[11px] text-[var(--text-secondary)]">
+          100% private: all calculations and PDF parsing happen on your device. No
+          sign-up required.
+        </p>
       </div>
     );
   }
@@ -387,24 +456,43 @@ export function DashboardModule() {
         </div>
       </Card>
 
+      {/* Quick Actions */}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => setActiveModule('refinancing')}>
+          Reduce my monthly EMI
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => setActiveModule('repay_faster')}>
+          Close my loans faster
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setActiveModule('refinancing')}>
+          Compare a new lender offer
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setActiveModule('prepayment')}>
+          Make an extra payment
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setActiveModule('loans')}>
+          Add another loan
+        </Button>
+      </div>
+
       {/* Primary KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <KpiCard
-          label="Total Outstanding Principal"
+          label="Total amount you owe"
           value={formatINRCompact(metrics.totalOutstanding)}
           subvalue={`Original: ${formatINRCompact(metrics.totalOriginal)} · Repaid: ${formatINRCompact(metrics.principalRepaid)}`}
           helpText="The exact loan principal you still owe today before future interest."
           icon={<Wallet className="w-4 h-4" />}
         />
         <KpiCard
-          label="Total Monthly EMI"
+          label="Monthly EMI"
           value={formatINR(metrics.totalEmi)}
-          subvalue={`Weighted Avg Rate: ${formatPercent(metrics.weightedRate)}`}
+          subvalue={`Avg Rate: ${formatPercent(metrics.weightedRate)}`}
           helpText="Total monthly instalments you currently pay across all active loans."
           icon={<Percent className="w-4 h-4" />}
         />
         <KpiCard
-          label="Remaining Interest Liability"
+          label="Interest still to be paid"
           value={formatINRCompact(refiResult.existingFutureInterest)}
           subvalue={`Total Future Repayment: ${formatINRCompact(refiResult.existingTotalOutflow)}`}
           helpText="Total extra interest you will pay if you continue your loans with no changes."
@@ -412,12 +500,16 @@ export function DashboardModule() {
           icon={<TrendingDown className="w-4 h-4" />}
         />
         <KpiCard
-          label="Potential Refinancing Savings"
-          value={formatINRCompact(refiResult.netLifetimeSavings)}
-          subvalue={`Today's Value (NPV): ${formatINRCompact(refiResult.npvSavings)} · Debt-free: ${formatMonthYear(refiResult.proposedDebtFreeDate)}`}
-          helpText="Interest saved minus all bank & government transfer charges. NPV is what those future savings are worth in today's money."
-          trend={refiResult.netLifetimeSavings >= 0 ? 'positive' : 'negative'}
-          icon={<Sparkles className="w-4 h-4" />}
+          label="Expected debt-free date"
+          value={formatMonthYear(refiResult.existingDebtFreeDate)}
+          subvalue={
+            refiResult.netLifetimeSavings > 0
+              ? `Switch & save up to ${formatINRCompact(refiResult.netLifetimeSavings)}`
+              : `Prepay +₹5k/mo saves ${formatINRCompact(metrics.prepaySavings)}`
+          }
+          helpText="When your last EMI finishes if you stay on your current schedule."
+          trend="positive"
+          icon={<Calendar className="w-4 h-4" />}
         />
       </div>
 
@@ -512,10 +604,10 @@ export function DashboardModule() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card className="lg:col-span-2">
           <CardHeader
-            title="Outstanding Balance Trajectory"
-            subtitle={`Full tenure (${
-              chartGranularity === 'yearly' ? 'Yearly FY' : 'Monthly'
-            }): Existing vs proposed refinancing`}
+            title="How quickly will my debt reduce?"
+            subtitle={`Full timeline (${
+              chartGranularity === 'yearly' ? 'Yearly' : 'Monthly'
+            }): Current path vs switching lenders`}
             action={
               <ChartGranularityToggle
                 value={chartGranularity}
@@ -568,8 +660,8 @@ export function DashboardModule() {
 
         <Card>
           <CardHeader
-            title="Principal vs Future Interest"
-            subtitle="Total remaining repayment split"
+            title="What is my principal vs interest split?"
+            subtitle="Remaining principal vs future interest"
           />
           <CardBody className="h-72">
             <ResponsiveContainer width="100%" height="100%">
@@ -598,7 +690,7 @@ export function DashboardModule() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>
           <CardHeader
-            title="Monthly EMI Distribution"
+            title="Where does my EMI go?"
             subtitle="Share of your monthly EMI across each active loan"
           />
           <CardBody className="h-64">
@@ -625,8 +717,8 @@ export function DashboardModule() {
 
         <Card>
           <CardHeader
-            title="Existing vs Refinanced Interest & Net Savings"
-            subtitle="Visual breakdown of where your refinancing profit comes from"
+            title="How much interest could I save?"
+            subtitle="Visual breakdown of your refinancing profit after transfer fees"
           />
           <CardBody className="h-64">
             <ResponsiveContainer width="100%" height="100%">

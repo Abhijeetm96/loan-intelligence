@@ -182,9 +182,9 @@ export function Button({
 }) {
   const variants: Record<string, string> = {
     primary:
-      'bg-[#175873] text-white hover:bg-[#12455B] border-transparent shadow-xs',
+      'bg-[#14532D] text-white hover:bg-[#0F3F22] border-transparent shadow-xs dark:bg-[#16A34A] dark:hover:bg-[#15803D]',
     secondary:
-      'bg-[#3DA59C] text-white hover:bg-[#318C84] border-transparent shadow-xs',
+      'bg-[#334155] text-white hover:bg-[#1E293B] border-transparent shadow-xs',
     outline:
       'bg-transparent border-[var(--border-color)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]',
     ghost:
@@ -193,8 +193,8 @@ export function Button({
       'bg-[#DC2626] text-white hover:bg-[#B91C1C] border-transparent',
   };
   const sizes: Record<string, string> = {
-    sm: 'h-8 px-3 text-xs rounded-lg',
-    md: 'h-9 px-4 text-sm rounded-xl',
+    sm: 'min-h-10 sm:h-9 px-3.5 text-xs rounded-xl',
+    md: 'min-h-11 px-4 text-sm rounded-xl',
   };
 
   return (
@@ -240,9 +240,9 @@ export function InputField({
         )}
         <input
           className={cn(
-            'w-full h-9 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#175873]/30 focus:border-[#175873] transition-all',
+            'w-full min-h-11 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] text-sm text-[var(--text-primary)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#14532D]/30 focus:border-[#14532D] transition-all',
             prefix ? 'pl-7' : 'px-3',
-            suffix ? 'pr-10' : 'pr-3'
+            suffix ? 'pr-12' : 'pr-3'
           )}
           {...props}
         />
@@ -273,7 +273,7 @@ export function SelectField({
         </label>
       )}
       <select
-        className="w-full h-9 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[#175873]/30 focus:border-[#175873]"
+        className="w-full min-h-11 rounded-xl border border-[var(--border-color)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[#14532D]/30 focus:border-[#14532D]"
         {...props}
       >
         {children}

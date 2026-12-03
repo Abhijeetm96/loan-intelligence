@@ -15,10 +15,10 @@ export function computeSingleCharge(
       raw = charge.value;
       break;
     case 'pct_outstanding':
-      raw = (outstandingPrincipal * charge.value) / 100;
+      raw = ((charge.customBase ?? outstandingPrincipal) * charge.value) / 100;
       break;
     case 'pct_sanctioned':
-      raw = (sanctionedAmount * charge.value) / 100;
+      raw = ((charge.customBase ?? sanctionedAmount) * charge.value) / 100;
       break;
     case 'custom':
       raw = ((charge.customBase ?? outstandingPrincipal) * charge.value) / 100;

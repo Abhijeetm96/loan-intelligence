@@ -286,4 +286,94 @@ describe('Financial Calculation Engine', () => {
     expect(profile.lender).toBe('LIC Housing Finance');
     expect(profile.outstandingPrincipal).toBeCloseTo(5_731_921.06, 2);
   });
+
+  it('prevents overlapping home loan and top-up processing charges', () => {
+    const loans = createDemoLoans();
+    const allIds = loans.map((l) => l.id);
+    const resolved = resolveChargesFromRegistry({
+      loans,
+      selectedLoanIds: allIds,
+      existingLenderId: 'lichfl',
+      proposedLenderId: 'bhfl',
+      propertyState: 'karnataka',
+      costScenario: 'illustrative',
+      separateMortgageInstruments: false,
+    });
+    const bd = calculateFeesBreakdown(resolved, loans);
+    const hlProc = bd.items.find((i) => i.charge.registryId === 'reg-bhfl-hl-proc')!;
+    const topupProc = bd.items.find((i) => i.charge.registryId === 'reg-bhfl-topup-proc')!;
+    const homePrincipal = loans[0].outstandingPrincipal + loans[1].outstandingPrincipal;
+    expect(hlProc.baseAmount).toBeCloseTo(homePrincipal * 0.0025, 1);
+    expect(topupProc.baseAmount).toBeCloseTo(loans[2].outstandingPrincipal * 0.0025, 1);
+  });
+
+  it('does not silently refinance all loans when none are selected and flags missing offers', () => {
+    const loans = createDemoLoans();
+    const emptyRes = simulateRefinancing({
+      loans,
+      selectedLoanIds: [],
+      offers: {},
+      charges: [],
+      strategy: 'maintain_tenure_reduce_emi',
+    });
+    expect(emptyRes.hasSelection).toBe(false);
+    expect(emptyRes.existingTotalPrincipal).toBe(0);
+    expect(emptyRes.netLifetimeSavings).toBe(0);
+
+    const missingOfferRes = simulateRefinancing({
+      loans,
+      selectedLoanIds: ['demo-home-1'],
+      offers: {},
+      charges: [],
+      strategy: 'maintain_tenure_reduce_emi',
+    });
+    expect(missingOfferRes.missingOfferLoanIds).toEqual(['demo-home-1']);
+    expect(missingOfferRes.perLoanComparison[0].proposedRate).toBe(loans[0].currentRate);
+  });
+
+  it('detects individual loan collateral conversion and completes household EMI redirection', () => {
+    const loans = createDemoLoans();
+    const offers = createDemoOffers();
+    // Refinancing only personal loan into BHFL top-up (secured)
+    const plOnly = simulateRefinancing({
+      loans,
+      selectedLoanIds: ['demo-personal-1'],
+      offers,
+      charges: [],
+      strategy: 'maintain_tenure_reduce_emi',
+    });
+    expect(plOnly.collateralConvertedLoanIds).toContain('demo-personal-1');
+    expect(plOnly.additionalCollateralExposure).toBeCloseTo(loans[2].outstandingPrincipal, 1);
+
+    // Household EMI redirection: refinance home loans, redirect freed EMI to personal loan
+    const redirected = simulateRefinancing({
+      loans,
+      selectedLoanIds: ['demo-home-1', 'demo-home-2'],
+      offers,
+      charges: [],
+      strategy: 'redirect_household_emi',
+    });
+    expect(redirected.redirectedExtraSavings).toBeGreaterThan(0);
+  });
+
+  it('detects negative amortisation and incomplete schedule without misleading debt-free date', () => {
+    const loans = createDemoLoans();
+    const negRes = simulateRefinancing({
+      loans,
+      selectedLoanIds: ['demo-home-1'],
+      offers: {
+        'demo-home-1': {
+          loanId: 'demo-home-1',
+          newLender: 'High Rate Test',
+          proposedRate: 15,
+          proposedTenureMonths: 217,
+          rateType: 'floating',
+        },
+      },
+      charges: [],
+      strategy: 'maintain_emi_reduce_tenure',
+    });
+    expect(negRes.hasNegativeAmortisation).toBe(true);
+    expect(negRes.proposedDebtFreeDate).toBe('');
+  });
 });

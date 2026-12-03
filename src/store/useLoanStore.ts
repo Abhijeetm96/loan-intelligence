@@ -26,24 +26,29 @@ import {
 
 export type ModuleId =
   | 'dashboard'
-  | 'calculator'
   | 'loans'
   | 'refinancing'
+  | 'repay_faster'
+  | 'tools'
+  | 'calculator'
   | 'consolidation'
   | 'prepayment'
-  | 'comparison'
   | 'stress'
   | 'ltv'
   | 'affordability'
   | 'amortisation'
   | 'charges'
   | 'checklist'
+  | 'comparison'
   | 'scenarios'
   | 'reports'
   | 'settings';
 
+export type UiMode = 'simple' | 'advanced';
+
 export interface LoanStoreState {
   theme: 'light' | 'dark';
+  uiMode: UiMode;
   activeModule: ModuleId;
   sidebarCollapsed: boolean;
   chartGranularity: 'monthly' | 'yearly';
@@ -74,6 +79,7 @@ export interface LoanStoreState {
   // Actions
   setTheme: (theme: 'light' | 'dark') => void;
   toggleTheme: () => void;
+  setUiMode: (mode: UiMode) => void;
   setActiveModule: (mod: ModuleId) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   setChartGranularity: (granularity: 'monthly' | 'yearly') => void;
@@ -120,32 +126,20 @@ export interface LoanStoreState {
   importJsonState: (json: string) => boolean;
 }
 
-const initialDemoLoans = createDemoLoans();
-const initialSelectedIds = initialDemoLoans.map((l) => l.id);
-const initialCharges = resolveChargesFromRegistry({
-  loans: initialDemoLoans,
-  selectedLoanIds: initialSelectedIds,
-  existingLenderId: 'lichfl',
-  proposedLenderId: 'bhfl',
-  propertyState: 'karnataka',
-  costScenario: 'illustrative',
-  separateMortgageInstruments: false,
-  registry: DEFAULT_CHARGES_REGISTRY,
-});
-
 export const useLoanStore = create<LoanStoreState>()(
   persist(
     (set, get) => ({
       theme: 'light',
+      uiMode: 'simple',
       activeModule: 'dashboard',
       sidebarCollapsed: false,
       chartGranularity: 'yearly',
-      isDemoMode: true,
+      isDemoMode: false,
 
-      loans: initialDemoLoans,
-      selectedLoanIds: initialSelectedIds,
-      offers: createDemoOffers(),
-      charges: initialCharges,
+      loans: [],
+      selectedLoanIds: [],
+      offers: {},
+      charges: [],
       existingLenderId: 'lichfl',
       proposedLenderId: 'bhfl',
       propertyState: 'karnataka',
@@ -167,6 +161,7 @@ export const useLoanStore = create<LoanStoreState>()(
       setTheme: (theme) => set({ theme }),
       toggleTheme: () =>
         set((s) => ({ theme: s.theme === 'light' ? 'dark' : 'light' })),
+      setUiMode: (uiMode) => set({ uiMode }),
       setActiveModule: (activeModule) => set({ activeModule }),
       setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
       setChartGranularity: (chartGranularity) => set({ chartGranularity }),
@@ -267,6 +262,7 @@ export const useLoanStore = create<LoanStoreState>()(
           const resolved = resolveChargesFromRegistry({
             loans: s.loans,
             selectedLoanIds: s.selectedLoanIds,
+            offers: s.offers,
             ...next,
             registry: s.registryRecords,
           });
@@ -278,6 +274,7 @@ export const useLoanStore = create<LoanStoreState>()(
           charges: resolveChargesFromRegistry({
             loans: s.loans,
             selectedLoanIds: s.selectedLoanIds,
+            offers: s.offers,
             existingLenderId: s.existingLenderId,
             proposedLenderId: s.proposedLenderId,
             propertyState: s.propertyState,
@@ -386,6 +383,7 @@ export const useLoanStore = create<LoanStoreState>()(
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         theme: state.theme,
+        uiMode: state.uiMode,
         chartGranularity: state.chartGranularity,
         isDemoMode: state.isDemoMode,
         loans: state.loans,

@@ -24,6 +24,8 @@ import {
   ReportsModule,
   SettingsModule,
 } from '@/components/modules/ReportsSettingsModule';
+import { RepayFasterModule } from '@/components/modules/RepayFasterModule';
+import { FinancialToolsModule } from '@/components/modules/FinancialToolsModule';
 
 export default function HomePage() {
   const { activeModule } = useLoanStore();
@@ -43,6 +45,10 @@ export default function HomePage() {
         return <MyLoansModule />;
       case 'refinancing':
         return <RefinancingModule />;
+      case 'repay_faster':
+        return <RepayFasterModule />;
+      case 'tools':
+        return <FinancialToolsModule />;
       case 'charges':
         return <ChargesModule />;
       case 'consolidation':
