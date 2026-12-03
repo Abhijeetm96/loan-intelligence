@@ -189,6 +189,41 @@ export function DashboardModule() {
     }));
   }, [activeLoans]);
 
+  const emiDistributionData = useMemo(
+    () =>
+      activeLoans.map((l) => ({
+        name: l.name,
+        value: Math.round(l.currentEmi),
+      })),
+    [activeLoans]
+  );
+
+  const refinanceWaterfallData = useMemo(
+    () => [
+      {
+        name: 'Existing Interest',
+        amount: Math.round(refiResult.existingFutureInterest),
+        fill: '#DC2626',
+      },
+      {
+        name: 'New Interest',
+        amount: Math.round(refiResult.proposedFutureInterest),
+        fill: '#175873',
+      },
+      {
+        name: 'Transfer Fees',
+        amount: Math.round(refiResult.totalRefinancingExpenses),
+        fill: '#D97706',
+      },
+      {
+        name: 'Net Savings',
+        amount: Math.round(Math.max(0, refiResult.netLifetimeSavings)),
+        fill: '#16A34A',
+      },
+    ],
+    [refiResult]
+  );
+
   const balanceTrajectoryData = useMemo(() => {
     if (chartGranularity === 'yearly') {
       const exYearly = summarizeYearlySchedule(refiResult.existingSchedule);
@@ -554,6 +589,62 @@ export function DashboardModule() {
                 <RechartsTooltip formatter={(v) => formatINR(Number(v ?? 0))} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
               </PieChart>
+            </ResponsiveContainer>
+          </CardBody>
+        </Card>
+      </div>
+
+      {/* Bento Charts Row 3: Visual EMI Split & Refinance Cost Comparison */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card>
+          <CardHeader
+            title="Monthly EMI Distribution"
+            subtitle="Share of your monthly EMI across each active loan"
+          />
+          <CardBody className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={emiDistributionData}
+                  dataKey="value"
+                  nameKey="name"
+                  innerRadius={50}
+                  outerRadius={80}
+                  paddingAngle={3}
+                >
+                  {emiDistributionData.map((_, i) => (
+                    <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+                  ))}
+                </Pie>
+                <RechartsTooltip formatter={(v) => formatINR(Number(v ?? 0))} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+              </PieChart>
+            </ResponsiveContainer>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Existing vs Refinanced Interest & Net Savings"
+            subtitle="Visual breakdown of where your refinancing profit comes from"
+          />
+          <CardBody className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={refinanceWaterfallData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" />
+                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                <YAxis
+                  tickFormatter={(v) => formatINRCompact(v)}
+                  tick={{ fontSize: 11 }}
+                  width={68}
+                />
+                <RechartsTooltip formatter={(v) => formatINR(Number(v ?? 0))} />
+                <Bar dataKey="amount" radius={[6, 6, 0, 0]}>
+                  {refinanceWaterfallData.map((entry, idx) => (
+                    <Cell key={idx} fill={entry.fill} />
+                  ))}
+                </Bar>
+              </BarChart>
             </ResponsiveContainer>
           </CardBody>
         </Card>

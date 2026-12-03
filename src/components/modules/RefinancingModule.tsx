@@ -13,6 +13,7 @@ import {
   BarChart,
   Bar,
   Cell,
+  ReferenceLine,
 } from 'recharts';
 import {
   BookmarkPlus,
@@ -180,6 +181,49 @@ export function RefinancingModule() {
     }
     return pts;
   }, [result, chartGranularity]);
+
+  const breakEvenChartData = useMemo(() => {
+    const horizon = Math.min(
+      Math.max(result.existingSchedule.length, result.proposedSchedule.length),
+      Math.max(48, (result.economicBreakEvenMonths || 24) + 24)
+    );
+    const pts = [];
+    let cumNet = -result.totalUpfrontCharges;
+    for (let i = 0; i < horizon; i++) {
+      const exOut = result.existingSchedule[i]
+        ? result.existingSchedule[i].scheduledEmi +
+          result.existingSchedule[i].applicableCharges
+        : 0;
+      const prOut = result.proposedSchedule[i]
+        ? result.proposedSchedule[i].scheduledEmi +
+          result.proposedSchedule[i].applicableCharges
+        : 0;
+      cumNet += exOut - prOut;
+      if (i % 3 === 0 || i === horizon - 1) {
+        pts.push({
+          label: `M${i + 1}`,
+          netCashSaved: Math.round(cumNet),
+        });
+      }
+    }
+    return pts;
+  }, [result]);
+
+  const beforeAfterBarData = useMemo(
+    () => [
+      {
+        name: 'Total Interest',
+        existing: Math.round(result.existingFutureInterest),
+        proposed: Math.round(result.proposedFutureInterest),
+      },
+      {
+        name: 'Total Outflow',
+        existing: Math.round(result.existingTotalOutflow),
+        proposed: Math.round(result.totalProposedOutflow),
+      },
+    ],
+    [result]
+  );
 
   // 2D Rate vs Tenure sensitivity matrix for selected total principal
   const heatmapData = useMemo(() => {
@@ -806,6 +850,64 @@ export function RefinancingModule() {
           } · ${result.monthsSaved >= 0 ? `Saves ${result.monthsSaved} mos` : `+${Math.abs(result.monthsSaved)} mos`}`}
           helpText="How many months it takes for your savings to pay back the upfront transfer fees."
         />
+      </div>
+
+      {/* Visual Before vs After & Break-Even Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Card>
+          <CardHeader
+            title="Before vs After Cost Comparison"
+            subtitle="Visual comparison of total interest and total cash outflow"
+          />
+          <CardBody className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={beforeAfterBarData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" />
+                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                <YAxis
+                  tickFormatter={(v) => formatINRCompact(v)}
+                  tick={{ fontSize: 11 }}
+                  width={68}
+                />
+                <RechartsTooltip formatter={(v) => formatINR(Number(v ?? 0))} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Bar dataKey="existing" name="Keep Existing" fill="#DC2626" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="proposed" name="Refinance" fill="#3DA59C" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Fee Break-Even Timeline"
+            subtitle="Cumulative net cash saved (crosses ₹0 when transfer fees are recovered)"
+          />
+          <CardBody className="h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={breakEvenChartData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" />
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                <YAxis
+                  tickFormatter={(v) => formatINRCompact(v)}
+                  tick={{ fontSize: 11 }}
+                  width={68}
+                />
+                <RechartsTooltip formatter={(v) => formatINR(Number(v ?? 0))} />
+                <ReferenceLine y={0} stroke="#64748B" strokeDasharray="4 4" />
+                <Area
+                  type="monotone"
+                  dataKey="netCashSaved"
+                  name="Net Cash Saved"
+                  stroke="#16A34A"
+                  fill="#16A34A"
+                  fillOpacity={0.18}
+                  strokeWidth={2}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </CardBody>
+        </Card>
       </div>
 
       {/* Before vs After Summary & Per-Loan Incremental Benefit */}

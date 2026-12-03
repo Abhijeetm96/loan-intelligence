@@ -1,6 +1,14 @@
 'use client';
 
 import React, { useMemo } from 'react';
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip as RechartsTooltip,
+  Legend,
+} from 'recharts';
 import { Info } from 'lucide-react';
 import { useLoanStore } from '@/store/useLoanStore';
 import {
@@ -201,6 +209,41 @@ export function AffordabilityModule() {
               trend={res.emergencyFundMonths >= 6 ? 'positive' : 'warning' as never}
             />
           </div>
+
+          <Card>
+            <CardHeader
+              title="Monthly Income Allocation"
+              subtitle="Where your monthly household income goes"
+            />
+            <CardBody className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={[
+                      { name: 'Essential Expenses', value: Math.round(res.stressedExpenses) },
+                      { name: 'Existing EMIs', value: Math.round(affordability.existingEmis) },
+                      { name: 'Other Obligations', value: Math.round(affordability.otherObligations) },
+                      { name: 'Savings Target', value: Math.round(affordability.monthlySavingsTarget) },
+                      { name: 'Free Surplus', value: Math.round(Math.max(0, res.monthlySurplus)) },
+                    ]}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={50}
+                    outerRadius={80}
+                    paddingAngle={3}
+                  >
+                    <Cell fill="#D97706" />
+                    <Cell fill="#DC2626" />
+                    <Cell fill="#64748B" />
+                    <Cell fill="#175873" />
+                    <Cell fill="#16A34A" />
+                  </Pie>
+                  <RechartsTooltip formatter={(v) => formatINR(Number(v ?? 0))} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                </PieChart>
+              </ResponsiveContainer>
+            </CardBody>
+          </Card>
 
           <Card>
             <CardHeader title="Monthly Cash-Flow Waterfall" />

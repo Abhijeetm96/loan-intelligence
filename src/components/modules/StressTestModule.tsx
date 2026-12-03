@@ -1,6 +1,16 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+  Cell,
+} from 'recharts';
 import { AlertTriangle } from 'lucide-react';
 import { useLoanStore } from '@/store/useLoanStore';
 import {
@@ -142,6 +152,51 @@ export function StressTestModule() {
           }
         />
       </div>
+
+      <Card>
+        <CardHeader
+          title="Rate Shock Impact Chart (-1% to +3%)"
+          subtitle="Visualises extra interest cost across rate movements"
+        />
+        <CardBody className="h-56">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={shockSteps.map((delta) => {
+                const sim = simulateRateStress(activeLoans, {
+                  existingRateDelta: delta,
+                  proposedRateDelta: delta,
+                  delayMonths: 0,
+                  impactMode: 'emi',
+                  futureResets: [],
+                });
+                return {
+                  label: delta > 0 ? `+${delta}%` : `${delta}%`,
+                  extraInterest: Math.round(
+                    sim.reduce((s, x) => s + x.additionalInterest, 0)
+                  ),
+                };
+              })}
+            >
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" />
+              <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+              <YAxis
+                tickFormatter={(v) => formatINRCompact(v)}
+                tick={{ fontSize: 11 }}
+                width={64}
+              />
+              <RechartsTooltip formatter={(v) => formatINR(Number(v ?? 0))} />
+              <Bar dataKey="extraInterest" name="Interest Change" radius={[6, 6, 0, 0]}>
+                {shockSteps.map((delta, i) => (
+                  <Cell
+                    key={i}
+                    fill={delta > 0 ? '#DC2626' : delta < 0 ? '#16A34A' : '#64748B'}
+                  />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </CardBody>
+      </Card>
 
       <Card>
         <CardHeader title="Per-Loan Stress Breakdown" />

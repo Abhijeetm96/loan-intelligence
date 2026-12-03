@@ -1,6 +1,16 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+  Legend,
+} from 'recharts';
 import { AlertTriangle, CheckSquare, Square } from 'lucide-react';
 import { useLoanStore } from '@/store/useLoanStore';
 import {
@@ -240,6 +250,48 @@ export function ConsolidationModule() {
               )}`}
             />
           </div>
+
+          <Card>
+            <CardHeader
+              title="Before vs After Consolidation (Visual)"
+              subtitle="Interest cost and secured vs unsecured debt shift"
+            />
+            <CardBody className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={[
+                    {
+                      name: 'Future Interest',
+                      before: Math.round(consolidatedResult.existingFutureInterest),
+                      after: Math.round(consolidatedResult.proposedFutureInterest),
+                    },
+                    {
+                      name: 'Secured Debt',
+                      before: Math.round(securedBefore),
+                      after: Math.round(securedAfter),
+                    },
+                    {
+                      name: 'Unsecured Debt',
+                      before: Math.round(unsecuredBefore),
+                      after: Math.round(unsecuredAfter),
+                    },
+                  ]}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" />
+                  <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                  <YAxis
+                    tickFormatter={(v) => formatINRCompact(v)}
+                    tick={{ fontSize: 11 }}
+                    width={64}
+                  />
+                  <RechartsTooltip formatter={(v) => formatINR(Number(v ?? 0))} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Bar dataKey="before" name="Before" fill="#DC2626" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="after" name="After Consolidation" fill="#175873" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </CardBody>
+          </Card>
 
           <Card>
             <CardHeader
