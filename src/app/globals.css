@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-page: #F6F8FA;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EEF2F6;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --border-color: #E2E8F0;
+  --primary: #175873;
+  --accent: #3DA59C;
+  --positive: #16A34A;
+  --negative: #DC2626;
+  --warning: #D97706;
+}
+
+.dark {
+  --bg-page: #0B1120;
+  --bg-surface: #11192C;
+  --bg-subtle: #18233C;
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --border-color: #1E293B;
+  --primary: #257D9E;
+  --accent: #3DA59C;
+  --positive: #22C55E;
+  --negative: #EF4444;
+  --warning: #F59E0B;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html,
+body {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek range slider */
+input[type="range"] {
+  accent-color: var(--primary);
+}
